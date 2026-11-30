@@ -3,76 +3,95 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>Клевер-кликер</title>
+<title>Лесной кликер</title>
 <style>
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body { margin:0; min-height:100vh; padding:20px 14px 30px;
-         background:linear-gradient(135deg,#6a11cb,#2575fc);
-         font-family:sans-serif; color:#fff; text-align:center;
+  body { margin:0; min-height:100vh; padding:20px 14px 20px;
+         background:linear-gradient(180deg,#0a2415 0%,#17472c 55%,#2e6b3a 100%);
+         font-family:sans-serif; color:#eaf7e0; text-align:center; overflow-x:hidden;
          user-select:none; -webkit-user-select:none; touch-action:manipulation; }
-  h1 { margin:0 0 6px; font-size:26px; }
-  #score { font-size:44px; font-weight:bold; margin:6px 0 0; }
-  #rate { opacity:.85; margin:0 0 14px; }
-  #clover { font-size:110px; line-height:1; background:rgba(255,255,255,.15);
-            border:none; border-radius:50%; width:190px; height:190px;
+  .content { position:relative; z-index:2; }
+  h1 { margin:0 0 6px; font-size:26px; text-shadow:0 2px 6px rgba(0,0,0,.5); }
+  #score { font-size:44px; font-weight:bold; margin:6px 0 0; color:#fff3a8;
+           text-shadow:0 2px 8px rgba(0,0,0,.5); }
+  #rate { opacity:.9; margin:0 0 14px; }
+  #clover { font-size:110px; line-height:1; border:4px solid #6b4a2a;
+            background:radial-gradient(circle,#3f8f4f 0%,#1f5b36 100%);
+            border-radius:50%; width:190px; height:190px;
+            box-shadow:0 0 25px rgba(140,255,150,.35), inset 0 0 20px rgba(0,0,0,.3);
             transition:transform .08s; cursor:pointer; }
   #clover:active { transform:scale(.9); }
   #shop { max-width:420px; margin:22px auto 0; display:flex; flex-direction:column; gap:10px; }
   .up { display:flex; justify-content:space-between; align-items:center;
-        background:#ffd700; color:#222; border:none; border-radius:12px;
-        padding:12px 14px; font-size:16px; text-align:left; width:100%; }
-  .up:disabled { background:rgba(255,255,255,.25); color:#ddd; }
-  .up small { display:block; font-weight:normal; opacity:.8; }
+        background:linear-gradient(#d2b07a,#b8905a); color:#3b2a14;
+        border:2px solid #6b4a2a; border-radius:12px;
+        padding:12px 14px; font-size:16px; text-align:left; width:100%;
+        box-shadow:0 3px 0 #4a3219; }
+  .up:disabled { background:rgba(10,36,21,.55); color:#9db8a0;
+                 border-color:#2f5a3c; box-shadow:none; }
+  .up small { display:block; font-weight:normal; opacity:.85; }
   .up b { white-space:nowrap; margin-left:10px; }
   #prestige { max-width:420px; margin:22px auto 0; padding:14px;
-              background:rgba(0,0,0,.28); border-radius:14px; }
+              background:rgba(0,0,0,.33); border:2px solid #6b4a2a; border-radius:14px; }
   #prestige h3 { margin:0 0 8px; }
   #prestige p { margin:4px 0; }
-  #rebirth { margin-top:10px; width:100%; background:#ff4d6d; color:#fff;
-             border:none; border-radius:12px; padding:13px; font-size:17px; font-weight:bold; }
-  #rebirth:disabled { background:rgba(255,255,255,.25); color:#ddd; }
-  #reset { margin-top:22px; background:none; border:1px solid rgba(255,255,255,.5);
-           color:#fff; border-radius:10px; padding:8px 14px; }
-  .float { position:fixed; font-size:24px; font-weight:bold; pointer-events:none;
-           animation:fly .8s ease-out forwards; z-index:5; }
+  #rebirth { margin-top:10px; width:100%; background:linear-gradient(#c2406a,#8f2447);
+             color:#fff; border:2px solid #5a1530; border-radius:12px;
+             padding:13px; font-size:17px; font-weight:bold; }
+  #rebirth:disabled { background:rgba(10,36,21,.55); color:#9db8a0; border-color:#2f5a3c; }
+  #reset { margin-top:22px; background:none; border:1px solid rgba(255,255,255,.4);
+           color:#cfe6cf; border-radius:10px; padding:8px 14px; }
+  .forest { position:relative; z-index:1; margin-top:20px; font-size:38px;
+            opacity:.55; letter-spacing:2px; }
+  .float { position:fixed; font-size:24px; font-weight:bold; color:#fff3a8;
+           pointer-events:none; animation:fly .8s ease-out forwards; z-index:5; }
   @keyframes fly { to { transform:translateY(-70px); opacity:0; } }
+  .fly { position:fixed; width:6px; height:6px; border-radius:50%;
+         background:#f4ff9a; box-shadow:0 0 10px 3px rgba(244,255,154,.8);
+         pointer-events:none; z-index:1; animation:glow 5s ease-in-out infinite; }
+  @keyframes glow {
+    0%,100% { opacity:.15; transform:translate(0,0); }
+    50% { opacity:1; transform:translate(25px,-35px); }
+  }
 </style>
 </head>
 <body>
-  <h1>🍀 Клевер-кликер</h1>
+<div class="content">
+  <h1>🌲 Лесной кликер</h1>
   <div id="score">0</div>
   <p id="rate"></p>
   <button id="clover">🍀</button>
   <div id="shop"></div>
 
   <div id="prestige">
-    <h3>🍓 Перерождение</h3>
+    <h3>🍓 Лесное перерождение</h3>
     <p id="berryInfo"></p>
     <p id="gainInfo"></p>
-    <p id="nextInfo" style="opacity:.8"></p>
+    <p id="nextInfo" style="opacity:.85"></p>
     <button id="rebirth">Переродиться</button>
   </div>
 
   <button id="reset">Сбросить всё (вместе с ягодами)</button>
+  <div class="forest">🌲🌳🌲🍄🌲🌳🌲</div>
+</div>
 
 <script>
   const BERRY_BONUS = 0.10;   // +10% к клику за каждую ягоду
-  const BERRY_BASE = 2000;    // сколько нужно набрать за забег ради первой ягоды
+  const BERRY_BASE = 2000;    // баланс, нужный для перерождения (и за первую ягоду)
 
   const ups = [
-    { name:"💪 Сила клика",     desc:"+1 за клик",      base:10,   mult:1.5, click:1,  auto:0 },
-    { name:"🤖 Автокликер",     desc:"+1 в секунду",    base:50,   mult:1.6, click:0,  auto:1 },
-    { name:"🌟 Золотой клевер", desc:"+10 за клик",     base:500,  mult:1.7, click:10, auto:0 },
-    { name:"🏭 Ферма",          desc:"+10 в секунду",   base:1000, mult:1.7, click:0,  auto:10 }
+    { name:"🌿 Сила клика",       desc:"+1 за клик",    base:10,   mult:1.5, click:1,  auto:0 },
+    { name:"🐿️ Белка-помощник",   desc:"+1 в секунду",  base:50,   mult:1.6, click:0,  auto:1 },
+    { name:"🌟 Золотой клевер",   desc:"+10 за клик",   base:500,  mult:1.7, click:10, auto:0 },
+    { name:"🦌 Лесная ферма",     desc:"+10 в секунду", base:1000, mult:1.7, click:0,  auto:10 }
   ];
 
-  let score = 0, runEarned = 0, berries = 0, rebirths = 0;
+  let score = 0, berries = 0, rebirths = 0;
   let counts = ups.map(() => 0);
 
   try {
     const s = JSON.parse(localStorage.getItem("cloverSave") || "{}");
     score = s.score || 0;
-    runEarned = s.runEarned !== undefined ? s.runEarned : score;
     berries = s.berries || 0;
     rebirths = s.rebirths || 0;
     counts = ups.map((_, i) => (s.counts && s.counts[i]) || 0);
@@ -88,13 +107,11 @@
   const cost = i => Math.round(ups[i].base * Math.pow(ups[i].mult, counts[i]));
   const fmt = n => Math.floor(n).toLocaleString("ru-RU");
   const dec = n => (Math.round(n * 10) / 10).toLocaleString("ru-RU");
-  const berryGain = () => Math.floor(Math.sqrt(runEarned / BERRY_BASE));
-
-  function addScore(n) { score += n; runEarned += n; }
+  // ягоды считаются от ТЕКУЩЕГО баланса
+  const berryGain = () => Math.floor(Math.sqrt(score / BERRY_BASE));
 
   function save() {
-    localStorage.setItem("cloverSave",
-      JSON.stringify({ score, runEarned, berries, rebirths, counts }));
+    localStorage.setItem("cloverSave", JSON.stringify({ score, berries, rebirths, counts }));
   }
 
   function buildShop() {
@@ -126,14 +143,17 @@
     const need = BERRY_BASE * Math.pow(g + 1, 2);
     $("berryInfo").textContent = "Ягод: " + berries + " 🍓 (бонус к клику +" +
                                  Math.round(berries * BERRY_BONUS * 100) + "%)";
-    $("gainInfo").textContent = "Перерождение даст: +" + g + " 🍓";
-    $("nextInfo").textContent = "До следующей ягоды: " + fmt(Math.max(0, need - runEarned)) + " 🍀";
+    $("gainInfo").textContent = g >= 1
+      ? "Перерождение даст: +" + g + " 🍓"
+      : "Нужно иметь на балансе " + fmt(BERRY_BASE) + " 🍀";
+    $("nextInfo").textContent = "До следующей ягоды на балансе: " +
+                                fmt(Math.max(0, need - score)) + " 🍀";
     $("rebirth").disabled = g < 1;
   }
 
   $("clover").addEventListener("click", e => {
     const v = perClick();
-    addScore(v);
+    score += v;
     const f = document.createElement("div");
     f.className = "float";
     f.textContent = "+" + dec(v);
@@ -151,7 +171,6 @@
       berries += g;
       rebirths++;
       score = 0;
-      runEarned = 0;
       counts = ups.map(() => 0);
       save();
       buildShop();
@@ -161,7 +180,7 @@
 
   $("reset").onclick = () => {
     if (confirm("Точно удалить ВСЁ, включая ягоды?")) {
-      score = 0; runEarned = 0; berries = 0; rebirths = 0;
+      score = 0; berries = 0; rebirths = 0;
       counts = ups.map(() => 0);
       save();
       buildShop();
@@ -169,8 +188,19 @@
     }
   };
 
+  // Светлячки
+  for (let i = 0; i < 14; i++) {
+    const d = document.createElement("div");
+    d.className = "fly";
+    d.style.left = Math.random() * 100 + "vw";
+    d.style.top = Math.random() * 100 + "vh";
+    d.style.animationDelay = (Math.random() * 5) + "s";
+    d.style.animationDuration = (4 + Math.random() * 4) + "s";
+    document.body.appendChild(d);
+  }
+
   setInterval(() => {
-    if (perSec() > 0) { addScore(perSec()); render(); }
+    if (perSec() > 0) { score += perSec(); render(); }
   }, 1000);
   setInterval(save, 5000);
 

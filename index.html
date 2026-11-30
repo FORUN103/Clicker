@@ -101,4 +101,114 @@
   const shop = $("shop");
 
   const berryMult = () => 1 + BERRY_BONUS * berries;
-  const baseClick = () => 1 +
+  const baseClick = () => 1 + ups.reduce((s, u, i) => s + u.click * counts[i], 0);
+  const perClick = () => baseClick() * berryMult();
+  const perSec = () => ups.reduce((s, u, i) => s + u.auto * counts[i], 0);
+  const cost = i => Math.round(ups[i].base * Math.pow(ups[i].mult, counts[i]));
+  const fmt = n => Math.floor(n).toLocaleString("ru-RU");
+  const dec = n => (Math.round(n * 10) / 10).toLocaleString("ru-RU");
+
+  // Ягоды: цена растёт с каждой имеющейся ягодой (2000, 8000, 18000, 32000...)
+  const berryTarget = () => Math.floor(Math.sqrt(score / BERRY_BASE));
+  const berryGain = () => Math.max(0, berryTarget() - berries);
+  const priceOfBerry = n => BERRY_BASE * n * n;   // цена n-й ягоды
+
+  function save() {
+    localStorage.setItem("cloverSave", JSON.stringify({ score, berries, rebirths, counts }));
+  }
+
+  function buildShop() {
+    shop.innerHTML = "";
+    ups.forEach((u, i) => {
+      const b = document.createElement("button");
+      b.className = "up";
+      b.innerHTML = "<span>" + u.name + " (ур. " + counts[i] + ")<small>" + u.desc +
+                    "</small></span><b>" + fmt(cost(i)) + " 🍀</b>";
+      b.onclick = () => {
+        if (score >= cost(i)) {
+          score -= cost(i);
+          counts[i]++;
+          buildShop();
+          render();
+          save();
+        }
+      };
+      shop.appendChild(b);
+    });
+  }
+
+  function render() {
+    $("score").textContent = fmt(score);
+    $("rate").textContent = "За клик: " + dec(perClick()) + " | В секунду: " + perSec();
+    [...shop.children].forEach((b, i) => { b.disabled = score < cost(i); });
+
+    const g = berryGain();
+    const nextN = berries + g + 1;
+    $("berryInfo").textContent = "Ягод: " + berries + " 🍓 (бонус к клику +" +
+                                 Math.round(berries * BERRY_BONUS * 100) + "%)";
+    $("gainInfo").textContent = g >= 1
+      ? "Перерождение даст: +" + g + " 🍓"
+      : "Нужно иметь на балансе " + fmt(priceOfBerry(berries + 1)) + " 🍀";
+    $("nextInfo").textContent = "До следующей ягоды на балансе: " +
+                                fmt(Math.max(0, priceOfBerry(nextN) - score)) + " 🍀";
+    $("rebirth").disabled = g < 1;
+  }
+
+  $("clover").addEventListener("click", e => {
+    const v = perClick();
+    score += v;
+    const f = document.createElement("div");
+    f.className = "float";
+    f.textContent = "+" + dec(v);
+    f.style.left = (e.clientX - 12) + "px";
+    f.style.top = (e.clientY - 30) + "px";
+    document.body.appendChild(f);
+    setTimeout(() => f.remove(), 800);
+    render();
+  });
+
+  $("rebirth").onclick = () => {
+    const g = berryGain();
+    if (g < 1) return;
+    if (confirm("Переродиться? Очки и улучшения сбросятся, ты получишь +" + g + " 🍓")) {
+      berries += g;
+      rebirths++;
+      score = 0;
+      counts = ups.map(() => 0);
+      save();
+      buildShop();
+      render();
+    }
+  };
+
+  $("reset").onclick = () => {
+    if (confirm("Точно удалить ВСЁ, включая ягоды?")) {
+      score = 0; berries = 0; rebirths = 0;
+      counts = ups.map(() => 0);
+      save();
+      buildShop();
+      render();
+    }
+  };
+
+  // Светлячки
+  for (let i = 0; i < 14; i++) {
+    const d = document.createElement("div");
+    d.className = "fly";
+    d.style.left = Math.random() * 100 + "vw";
+    d.style.top = Math.random() * 100 + "vh";
+    d.style.animationDelay = (Math.random() * 5) + "s";
+    d.style.animationDuration = (4 + Math.random() * 4) + "s";
+    document.body.appendChild(d);
+  }
+
+  setInterval(() => {
+    if (perSec() > 0) { score += perSec(); render(); }
+  }, 1000);
+  setInterval(save, 5000);
+
+  buildShop();
+  render();
+</script>
+</body>
+</html>

@@ -10,13 +10,14 @@
          background:linear-gradient(180deg,#0a2415 0%,#17472c 55%,#2e6b3a 100%);
          font-family:sans-serif; color:#eaf7e0; text-align:center; overflow-x:hidden;
          user-select:none; -webkit-user-select:none; touch-action:manipulation; }
-  input, textarea { user-select:text; -webkit-user-select:text; }
+  input { user-select:text; -webkit-user-select:text; }
   #game { display:none; position:relative; z-index:2; }
   h1 { margin:0 0 6px; font-size:26px; text-shadow:0 2px 6px rgba(0,0,0,.5); }
   #bar { display:flex; justify-content:space-between; align-items:center;
          max-width:420px; margin:0 auto 10px; font-size:14px; }
   #bar button { background:rgba(0,0,0,.3); color:#cfe6cf; border:1px solid rgba(255,255,255,.3);
                 border-radius:8px; padding:6px 10px; font-size:13px; }
+  #cloud { opacity:.8; font-size:13px; }
   #score { font-size:44px; font-weight:bold; margin:6px 0 0; color:#fff3a8;
            text-shadow:0 2px 8px rgba(0,0,0,.5); }
   #rate { opacity:.9; margin:0 0 14px; }
@@ -63,29 +64,29 @@
           background:#17472c; border:2px solid #6b4a2a; }
   .card h2 { margin:0 0 8px; }
   .card p { margin:6px 0; }
-  .card input, .card textarea { width:100%; margin:6px 0; padding:12px; font-size:17px;
+  .card input { width:100%; margin:6px 0; padding:12px; font-size:17px;
           border-radius:10px; border:none; text-align:center; }
-  .card textarea { height:90px; font-size:13px; text-align:left; word-break:break-all; }
   .card button { width:100%; margin-top:8px; padding:12px; font-size:17px; font-weight:bold;
           border:2px solid #6b4a2a; border-radius:12px;
           background:linear-gradient(#d2b07a,#b8905a); color:#3b2a14; }
   .card button.alt { background:rgba(0,0,0,.3); color:#eaf7e0; }
+  .card button:disabled { opacity:.5; }
   .card small { display:block; margin-top:10px; opacity:.7; font-size:12px; }
-  .err { color:#ffb3b3; min-height:20px; font-size:14px; }
+  .err { color:#ffd0a0; min-height:20px; font-size:14px; }
 </style>
 </head>
 <body>
 
-<div id="auth" class="overlay">
+<div id="auth" class="overlay" style="display:flex">
   <div class="card">
     <h2>🌲 Лесной кликер</h2>
-    <p>Войди или создай аккаунт, чтобы сохранить прогресс</p>
-    <input id="nick" placeholder="Ник" maxlength="16" autocomplete="username">
-    <input id="pass" type="password" placeholder="Пароль" autocomplete="current-password">
+    <p>Войди или создай аккаунт. Прогресс хранится в облаке и доступен с любого устройства</p>
+    <input id="nick" placeholder="Ник (латиница)" maxlength="16" autocomplete="username">
+    <input id="pass" type="password" placeholder="Пароль (от 6 символов)" autocomplete="current-password">
     <p id="authMsg" class="err"></p>
     <button id="loginBtn">Войти</button>
     <button id="regBtn" class="alt">Создать аккаунт</button>
-    <small>Аккаунт хранится на этом устройстве. Не используй настоящий пароль от других сервисов.</small>
+    <small>Не используй пароль от других сервисов. Восстановить забытый пароль нельзя.</small>
   </div>
 </div>
 
@@ -97,25 +98,10 @@
   </div>
 </div>
 
-<div id="backup" class="overlay">
-  <div class="card">
-    <h2>💾 Код сохранения</h2>
-    <p>Скопируй код и сохрани. Чтобы загрузить прогресс, вставь код в поле и нажми «Загрузить».</p>
-    <textarea id="code"></textarea>
-    <p id="backupMsg" class="err"></p>
-    <button id="copyBtn">Копировать</button>
-    <button id="importBtn" class="alt">Загрузить код</button>
-    <button id="backupClose" class="alt">Закрыть</button>
-  </div>
-</div>
-
 <div id="game">
   <div id="bar">
-    <span id="who"></span>
-    <span>
-      <button id="backupBtn">💾 Код</button>
-      <button id="logout">Выйти</button>
-    </span>
+    <span><span id="who"></span> <span id="cloud"></span></span>
+    <button id="logout">Выйти</button>
   </div>
   <h1>🌲 Лесной кликер</h1>
   <div id="score">0</div>
@@ -135,11 +121,29 @@
   <div class="forest">🌲🌳🌲🍄🌲🌳🌲</div>
 </div>
 
-<script>
-  const BERRY_BONUS = 0.10;       // +10% к клику за каждую ягоду
-  const BERRY_BASE = 2000;        // цена первой ягоды (баланс)
-  const OFFLINE_CAP_HOURS = 8;    // сколько часов максимум копится пока тебя нет
-  const OFFLINE_RATE = 0.5;       // эффективность фарма во сне (0.5 = 50%)
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
+           signInWithEmailAndPassword, signOut }
+    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc }
+    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const firebaseConfig = {
+  apiKey: "AIzaSyB3-KPUf5VxjO5S2117gTbxepxO80Jvfto",
+  authDomain: "forest-clicker-eb995.firebaseapp.com",
+  projectId: "forest-clicker-eb995",
+  storageBucket: "forest-clicker-eb995.firebasestorage.app",
+  messagingSenderId: "467442165045",
+  appId: "1:467442165045:web:8d7771cb7ffe0612c2987c",
+  measurementId: "G-BP5SLJ1QTR"
+};
+
+  const BERRY_BONUS = 0.10;
+  const BERRY_BASE = 2000;
+  const OFFLINE_CAP_HOURS = 8;
+  const OFFLINE_RATE = 0.5;
+  const SAVE_EVERY_MS = 20000;
 
   const ups = [
     { name:"🌿 Сила клика",       desc:"+1 за клик",    base:10,   mult:1.5, click:1,  auto:0 },
@@ -150,88 +154,139 @@
 
   const $ = id => document.getElementById(id);
   const shop = $("shop");
+  const authMsg = t => { $("authMsg").textContent = t; };
 
-  let user = null;
-  let score = 0, berries = 0, rebirths = 0, lastSeen = Date.now();
-  let counts = ups.map(() => 0);
-
-  // ---------- Аккаунты ----------
-  const userKey = n => "cloverUser:" + n.toLowerCase();
-  const saveKey = n => "cloverSave:" + n.toLowerCase();
-
-  async function hash(name, pw) {
-    const str = "clover|" + name.toLowerCase() + "|" + pw;
-    if (window.crypto && crypto.subtle) {
-      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
-      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
-    }
-    let h = 5381;
-    for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
-    return "d" + h;
+  const configOk = !firebaseConfig.apiKey.startsWith("ВСТАВЬ");
+  let auth, db;
+  if (configOk) {
+    const app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+  } else {
+    authMsg("Не вставлен конфиг Firebase (см. инструкцию)");
   }
 
-  function authMsg(t) { $("authMsg").textContent = t; }
+  let user = null, loaded = false, pendingNick = null;
+  let nick = "", score = 0, berries = 0, rebirths = 0, lastSeen = Date.now();
+  let counts = ups.map(() => 0);
+
+  const emailOf = n => n.toLowerCase() + "@clover-game.example";
+
+  // ---------- Аккаунт ----------
+  function errText(e) {
+    const m = {
+      "auth/email-already-in-use": "Такой ник уже занят",
+      "auth/invalid-credential": "Неверный ник или пароль",
+      "auth/wrong-password": "Неверный ник или пароль",
+      "auth/user-not-found": "Неверный ник или пароль",
+      "auth/weak-password": "Пароль: минимум 6 символов",
+      "auth/network-request-failed": "Нет интернета",
+      "auth/too-many-requests": "Слишком много попыток, подожди",
+      "auth/operation-not-allowed": "В Firebase не включён вход по Email/Password"
+    };
+    return m[e.code] || ("Ошибка: " + (e.code || e.message));
+  }
+
+  function busy(b) { $("loginBtn").disabled = b; $("regBtn").disabled = b; }
 
   async function register() {
+    if (!configOk) return;
     const name = $("nick").value.trim(), pw = $("pass").value;
-    if (!/^[A-Za-z0-9_А-Яа-яЁё]{3,16}$/.test(name)) return authMsg("Ник: 3-16 символов, буквы, цифры или _");
-    if (pw.length < 4) return authMsg("Пароль: минимум 4 символа");
-    if (localStorage.getItem(userKey(name))) return authMsg("Такой ник уже занят на этом устройстве");
-    localStorage.setItem(userKey(name), JSON.stringify({ name, hash: await hash(name, pw) }));
-    // подхватываем старый прогресс без аккаунта (один раз)
-    const old = localStorage.getItem("cloverSave");
-    if (old) { localStorage.setItem(saveKey(name), old); localStorage.removeItem("cloverSave"); }
-    startSession(name);
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) return authMsg("Ник: 3-16 символов, латиница, цифры или _");
+    if (pw.length < 6) return authMsg("Пароль: минимум 6 символов");
+    authMsg(""); busy(true);
+    try {
+      pendingNick = name;
+      await createUserWithEmailAndPassword(auth, emailOf(name), pw);
+    } catch (e) { pendingNick = null; authMsg(errText(e)); }
+    busy(false);
   }
 
   async function login() {
+    if (!configOk) return;
     const name = $("nick").value.trim(), pw = $("pass").value;
-    const raw = localStorage.getItem(userKey(name));
-    if (!raw) return authMsg("Аккаунт не найден. Создай новый");
-    const u = JSON.parse(raw);
-    if (u.hash !== await hash(name, pw)) return authMsg("Неверный пароль");
-    startSession(u.name);
-  }
-
-  function loadGame() {
-    score = 0; berries = 0; rebirths = 0; lastSeen = Date.now();
-    counts = ups.map(() => 0);
+    if (!name || !pw) return authMsg("Введи ник и пароль");
+    authMsg(""); busy(true);
     try {
-      const s = JSON.parse(localStorage.getItem(saveKey(user)) || "{}");
-      score = s.score || 0;
-      berries = s.berries || 0;
-      rebirths = s.rebirths || 0;
-      lastSeen = s.lastSeen || Date.now();
-      counts = ups.map((_, i) => (s.counts && s.counts[i]) || 0);
-    } catch (e) {}
-  }
-
-  function startSession(name) {
-    user = name;
-    localStorage.setItem("cloverSession", name);
-    loadGame();
-    $("auth").style.display = "none";
-    $("game").style.display = "block";
-    $("who").textContent = "👤 " + name;
-    $("pass").value = "";
-    authMsg("");
-    buildShop();
-    render();
-    applyAway();
-  }
-
-  function logout() {
-    save();
-    localStorage.removeItem("cloverSession");
-    user = null;
-    $("game").style.display = "none";
-    $("auth").style.display = "flex";
+      await signInWithEmailAndPassword(auth, emailOf(name), pw);
+    } catch (e) { authMsg(errText(e)); }
+    busy(false);
   }
 
   $("regBtn").onclick = register;
   $("loginBtn").onclick = login;
   $("pass").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
-  $("logout").onclick = logout;
+  $("logout").onclick = async () => { await save(); await signOut(auth); };
+
+  // Старый локальный прогресс (переносится при регистрации)
+  function oldLocal(n) {
+    try {
+      const raw = localStorage.getItem("cloverSave:" + n.toLowerCase()) ||
+                  localStorage.getItem("cloverSave");
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
+  function applyData(d) {
+    nick = d.nick || nick;
+    score = d.score || 0;
+    berries = d.berries || 0;
+    rebirths = d.rebirths || 0;
+    lastSeen = d.lastSeen || Date.now();
+    counts = ups.map((_, i) => (d.counts && d.counts[i]) || 0);
+  }
+
+  if (configOk) {
+    onAuthStateChanged(auth, async u => {
+      if (!u) {
+        user = null; loaded = false;
+        $("game").style.display = "none";
+        $("auth").style.display = "flex";
+        $("pass").value = "";
+        return;
+      }
+      user = u; loaded = false;
+      authMsg("Загружаю прогресс…");
+      try {
+        const snap = await getDoc(doc(db, "players", u.uid));
+        const n = pendingNick || u.email.split("@")[0];
+        if (snap.exists()) {
+          applyData(snap.data());
+        } else {
+          const old = oldLocal(n) || {};
+          applyData({ nick: n, score: old.score, berries: old.berries,
+                      rebirths: old.rebirths, counts: old.counts, lastSeen: Date.now() });
+        }
+        loaded = true;
+        pendingNick = null;
+        if (!snap.exists()) await save();
+        $("auth").style.display = "none";
+        $("game").style.display = "block";
+        $("who").textContent = "👤 " + nick;
+        authMsg("");
+        buildShop();
+        render();
+        applyAway();
+      } catch (e) {
+        authMsg("Не удалось загрузить прогресс. Проверь интернет и правила Firestore");
+        await signOut(auth);
+      }
+    });
+  }
+
+  // ---------- Сохранение в облако ----------
+  async function save() {
+    if (!user || !loaded) return;
+    lastSeen = Date.now();
+    $("cloud").textContent = "⏳";
+    try {
+      await setDoc(doc(db, "players", user.uid),
+        { nick, score, berries, rebirths, counts, lastSeen });
+      $("cloud").textContent = "☁️ сохранено";
+    } catch (e) {
+      $("cloud").textContent = "⚠️ нет связи";
+    }
+  }
 
   // ---------- Игра ----------
   const berryMult = () => 1 + BERRY_BONUS * berries;
@@ -246,21 +301,13 @@
   const berryGain = () => Math.max(0, berryTarget() - berries);
   const priceOfBerry = n => BERRY_BASE * n * n;
 
-  function save() {
-    if (!user) return;
-    lastSeen = Date.now();
-    localStorage.setItem(saveKey(user),
-      JSON.stringify({ score, berries, rebirths, counts, lastSeen }));
-  }
-
   function dur(sec) {
     const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
     return (h ? h + " ч " : "") + m + " мин";
   }
 
-  // Фарм, пока тебя не было
   function applyAway() {
-    if (!user) return;
+    if (!loaded) return;
     const secs = (Date.now() - lastSeen) / 1000;
     if (secs < 30 || perSec() <= 0) return;
     const capped = Math.min(secs, OFFLINE_CAP_HOURS * 3600);
@@ -298,7 +345,7 @@
   }
 
   function render() {
-    if (!user) return;
+    if (!loaded) return;
     $("score").textContent = fmt(score);
     $("rate").textContent = "За клик: " + dec(perClick()) + " | В секунду: " + perSec();
     [...shop.children].forEach((b, i) => { b.disabled = score < cost(i); });
@@ -316,6 +363,7 @@
   }
 
   $("clover").addEventListener("click", e => {
+    if (!loaded) return;
     const v = perClick();
     score += v;
     const f = document.createElement("div");
@@ -352,43 +400,6 @@
     }
   };
 
-  // ---------- Код сохранения ----------
-  function exportCode() {
-    return btoa(JSON.stringify({ v: 1, score, berries, rebirths, counts }));
-  }
-
-  $("backupBtn").onclick = () => {
-    $("code").value = exportCode();
-    $("backupMsg").textContent = "";
-    $("backup").style.display = "flex";
-  };
-  $("backupClose").onclick = () => { $("backup").style.display = "none"; };
-
-  $("copyBtn").onclick = async () => {
-    const t = $("code");
-    t.select();
-    try { await navigator.clipboard.writeText(t.value); $("backupMsg").textContent = "Скопировано ✅"; }
-    catch (e) { $("backupMsg").textContent = "Зажми текст и скопируй вручную"; }
-  };
-
-  $("importBtn").onclick = () => {
-    try {
-      const s = JSON.parse(atob($("code").value.trim()));
-      if (typeof s.score !== "number" || typeof s.berries !== "number") throw 0;
-      if (!confirm("Заменить текущий прогресс загруженным?")) return;
-      score = s.score;
-      berries = s.berries;
-      rebirths = s.rebirths || 0;
-      counts = ups.map((_, i) => (s.counts && s.counts[i]) || 0);
-      save();
-      buildShop();
-      render();
-      $("backup").style.display = "none";
-    } catch (e) {
-      $("backupMsg").textContent = "Неверный код";
-    }
-  };
-
   // ---------- Светлячки ----------
   for (let i = 0; i < 14; i++) {
     const d = document.createElement("div");
@@ -400,22 +411,18 @@
     document.body.appendChild(d);
   }
 
-  // ---------- Таймеры и сон ----------
+  // ---------- Таймеры ----------
   setInterval(() => {
-    if (user && !document.hidden && perSec() > 0) { score += perSec(); render(); }
+    if (loaded && !document.hidden && perSec() > 0) { score += perSec(); render(); }
   }, 1000);
-  setInterval(save, 5000);
+
+  setInterval(() => { if (loaded && !document.hidden) save(); }, SAVE_EVERY_MS);
 
   document.addEventListener("visibilitychange", () => {
-    if (!user) return;
+    if (!loaded) return;
     if (document.hidden) save(); else applyAway();
   });
-  window.addEventListener("pagehide", save);
-
-  // ---------- Старт ----------
-  const sess = localStorage.getItem("cloverSession");
-  if (sess && localStorage.getItem(userKey(sess))) startSession(sess);
-  else $("auth").style.display = "flex";
+  window.addEventListener("pagehide", () => { save(); });
 </script>
 </body>
 </html>

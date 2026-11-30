@@ -108,7 +108,9 @@
   const fmt = n => Math.floor(n).toLocaleString("ru-RU");
   const dec = n => (Math.round(n * 10) / 10).toLocaleString("ru-RU");
   // ягоды считаются от ТЕКУЩЕГО баланса
-  const berryGain = () => Math.floor(Math.sqrt(score / BERRY_BASE));
+  const berryTarget = () => Math.floor(Math.sqrt(score / BERRY_BASE));
+const berryGain = () => Math.max(0, berryTarget() - berries);
+const nextPrice = () => BERRY_BASE * Math.pow(berries + 1, 2);
 
   function save() {
     localStorage.setItem("cloverSave", JSON.stringify({ score, berries, rebirths, counts }));
@@ -135,9 +137,21 @@
   }
 
   function render() {
-    $("score").textContent = fmt(score);
-    $("rate").textContent = "За клик: " + dec(perClick()) + " | В секунду: " + perSec();
-    [...shop.children].forEach((b, i) => { b.disabled = score < cost(i); });
+  $("score").textContent = fmt(score);
+  $("rate").textContent = "За клик: " + dec(perClick()) + " | В секунду: " + perSec();
+  [...shop.children].forEach((b, i) => { b.disabled = score < cost(i); });
+
+  const g = berryGain();
+  const need = BERRY_BASE * Math.pow(berries + g + 1, 2);
+  $("berryInfo").textContent = "Ягод: " + berries + " 🍓 (бонус к клику +" +
+                               Math.round(berries * BERRY_BONUS * 100) + "%)";
+  $("gainInfo").textContent = g >= 1
+    ? "Перерождение даст: +" + g + " 🍓"
+    : "Нужно иметь на балансе " + fmt(nextPrice()) + " 🍀";
+  $("nextInfo").textContent = "До следующей ягоды на балансе: " +
+                              fmt(Math.max(0, need - score)) + " 🍀";
+  $("rebirth").disabled = g < 1;
+  }
 
     const g = berryGain();
     const need = BERRY_BASE * Math.pow(g + 1, 2);

@@ -259,7 +259,13 @@
         }
         loaded = true;
         pendingNick = null;
-        if (!snap.exists()) await save();
+        if (!snap.exists()) {
+  await save();
+  if ($("cloud").textContent.includes("сохранено")) {
+    localStorage.removeItem("cloverSave:" + nick.toLowerCase());
+    localStorage.removeItem("cloverSave");
+  }
+        }
         $("auth").style.display = "none";
         $("game").style.display = "block";
         $("who").textContent = "👤 " + nick;

@@ -41,11 +41,6 @@
               background:rgba(0,0,0,.33); border:2px solid #6b4a2a; border-radius:14px; }
   #prestige h3 { margin:0 0 8px; }
   #prestige p { margin:4px 0; }
-  #garden { margin-top:10px; width:100%; background:linear-gradient(#d2b07a,#b8905a);
-            color:#3b2a14; border:2px solid #6b4a2a; border-radius:12px;
-            padding:12px; font-size:16px; box-shadow:0 3px 0 #4a3219; }
-  #garden:disabled { background:rgba(10,36,21,.55); color:#9db8a0;
-                     border-color:#2f5a3c; box-shadow:none; }
   #rebirth { margin-top:10px; width:100%; background:linear-gradient(#c2406a,#8f2447);
              color:#fff; border:2px solid #5a1530; border-radius:12px;
              padding:13px; font-size:17px; font-weight:bold; }
@@ -120,7 +115,6 @@
     <p id="berryInfo"></p>
     <p id="gainInfo"></p>
     <p id="nextInfo" style="opacity:.85"></p>
-    <button id="garden"></button>
     <button id="rebirth">Переродиться</button>
   </div>
 
@@ -148,23 +142,24 @@
 
   // ---------- Баланс (тут можно крутить цифры) ----------
   const BERRY_BONUS = 0.10;       // +10% к клику за каждую ягоду
-  const BERRY_BASE = 2000;        // цена первой ягоды (баланс)
-  const GARDEN_PRICE = 5000;      // цена «Ягодного сада» (клеверы, покупается один раз)
-  const GARDEN_DIV = 4;           // во сколько раз сад удешевляет ягоды
+  const BERRY_BASE = 2000;        // цена 1-й ягоды; N-я ягода = BERRY_BASE × (1²+2²+…+N²)
   const OFFLINE_CAP_HOURS = 8;
   const OFFLINE_RATE = 0.5;
   const SAVE_EVERY_MS = 20000;
 
-  // mult = во сколько раз дорожает каждый следующий уровень (меньше = дешевле)
+  // mult = во сколько раз дорожает каждый следующий уровень
   // Новые улучшения добавляй В КОНЕЦ списка, иначе собьётся старый прогресс
   const ups = [
     { name:"🌿 Сила клика",       desc:"+1 за клик",    base:10,   mult:1.15, click:1,  auto:0 },
     { name:"🐿️ Белка-помощник",   desc:"+1 в секунду",  base:50,   mult:1.15, click:0,  auto:1 },
     { name:"🌟 Золотой клевер",   desc:"+10 за клик",   base:500,  mult:1.16, click:10, auto:0 },
     { name:"🦌 Лесная ферма",     desc:"+10 в секунду", base:1000, mult:1.16, click:0,  auto:10 },
-    { name:"🎯 Удачный клик",     desc:"+5% шанс x2 за клик", base:200, mult:1.25,
-      click:0, auto:0, crit:0.05, max:20 }
+    { name:"🎯 Удачный клик",     desc:"+1% шанс x2 за клик", base:200, mult:1.06,
+      click:0, auto:0, crit:0.01, max:100 },
+    { name:"🍯 Ягодный сад",      desc:"Цена ягод ÷ (1 + 0,5 × ур.)", base:15000, mult:1.6,
+      click:0, auto:0, berryDiv:0.5, max:6 }
   ];
+  const GARDEN_INDEX = 5;         // номер Ягодного сада в списке (для переноса старого прогресса)
 
   const $ = id => document.getElementById(id);
   const shop = $("shop");
@@ -181,7 +176,7 @@
   }
 
   let user = null, loaded = false, pendingNick = null;
-  let nick = "", score = 0, berries = 0, rebirths = 0, garden = false, lastSeen = Date.now();
+  let nick = "", score = 0, berries = 0, rebirths = 0, lastSeen = Date.now();
   let counts = ups.map(() => 0);
 
   const emailOf = n => n.toLowerCase() + "@clover-game.example";
@@ -245,9 +240,10 @@
     score = d.score || 0;
     berries = d.berries || 0;
     rebirths = d.rebirths || 0;
-    garden = !!d.garden;
     lastSeen = d.lastSeen || Date.now();
     counts = ups.map((_, i) => (d.counts && d.counts[i]) || 0);
+    // Старый одноразовый «Ягодный сад»: возвращаем его цену клеверами (один раз)
+    if (d.garden && !counts[GARDEN_INDEX]) score += 5000;
   }
 
   if (configOk) {
@@ -301,7 +297,7 @@
     $("cloud").textContent = "⏳";
     try {
       await setDoc(doc(db, "players", user.uid),
-        { nick, score, berries, rebirths, garden, counts, lastSeen });
+        { nick, score, berries, rebirths, counts, lastSeen });
       $("cloud").textContent = "☁️ сохранено";
     } catch (e) {
       $("cloud").textContent = "⚠️ нет связи";
@@ -319,11 +315,19 @@
   const fmt = n => Math.floor(n).toLocaleString("ru-RU");
   const dec = n => (Math.round(n * 10) / 10).toLocaleString("ru-RU");
 
-  // Ягоды: с «Ягодным садом» базовая цена в GARDEN_DIV раз ниже
-  const berryBase = () => garden ? BERRY_BASE / GARDEN_DIV : BERRY_BASE;
-  const berryTarget = () => Math.floor(Math.sqrt(score / berryBase()));
+  // Ягоды. Ягодный сад делит цену (1 + 0,5 × ур.), макс. в 4 раза.
+  // N-я ягода по балансу = база × (1² + 2² + … + N²): 2к, 10к, 28к, 60к, 110к...
+  const berryDiv = () => 1 + ups.reduce((s, u, i) => s + (u.berryDiv || 0) * counts[i], 0);
+  const berryBase = () => BERRY_BASE / berryDiv();
+  const cumPrice = (n, base) => base * n * (n + 1) * (2 * n + 1) / 6;
+  const priceOfBerry = n => Math.round(cumPrice(n, berryBase()));
+  const berryTarget = () => {
+    const base = berryBase();
+    let n = 0;
+    while (n < 100000 && cumPrice(n + 1, base) <= score) n++;
+    return n;
+  };
   const berryGain = () => Math.max(0, berryTarget() - berries);
-  const priceOfBerry = n => Math.round(berryBase() * n * n);
 
   function dur(sec) {
     const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
@@ -378,33 +382,17 @@
 
     const g = berryGain();
     const nextN = berries + g + 1;
+    const div = berryDiv();
     $("berryInfo").textContent = "Ягод: " + berries + " 🍓 (бонус к клику +" +
-                                 Math.round(berries * BERRY_BONUS * 100) + "%)";
+                                 Math.round(berries * BERRY_BONUS * 100) + "%)" +
+                                 (div > 1 ? " · цена ягод ÷" + dec(div) : "");
     $("gainInfo").textContent = g >= 1
       ? "Перерождение даст: +" + g + " 🍓"
       : "Нужно иметь на балансе " + fmt(priceOfBerry(berries + 1)) + " 🍀";
     $("nextInfo").textContent = "До следующей ягоды на балансе: " +
                                 fmt(Math.max(0, priceOfBerry(nextN) - score)) + " 🍀";
     $("rebirth").disabled = g < 1;
-
-    const gb = $("garden");
-    if (garden) {
-      gb.textContent = "✅ Ягодный сад: ягоды в " + GARDEN_DIV + " раза дешевле";
-      gb.disabled = true;
-    } else {
-      gb.textContent = "🍯 Ягодный сад: ягоды в " + GARDEN_DIV + " раза дешевле (" +
-                       fmt(GARDEN_PRICE) + " 🍀, навсегда)";
-      gb.disabled = score < GARDEN_PRICE;
-    }
   }
-
-  $("garden").onclick = () => {
-    if (garden || score < GARDEN_PRICE) return;
-    score -= GARDEN_PRICE;
-    garden = true;
-    render();
-    save();
-  };
 
   $("clover").addEventListener("click", e => {
     if (!loaded) return;
@@ -424,7 +412,7 @@
   $("rebirth").onclick = () => {
     const g = berryGain();
     if (g < 1) return;
-    if (confirm("Переродиться? Очки и улучшения сбросятся (Ягодный сад останется), ты получишь +" + g + " 🍓")) {
+    if (confirm("Переродиться? Очки и все улучшения (включая Ягодный сад) сбросятся, ты получишь +" + g + " 🍓")) {
       berries += g;
       rebirths++;
       score = 0;
@@ -436,8 +424,8 @@
   };
 
   $("reset").onclick = () => {
-    if (confirm("Удалить весь прогресс этого аккаунта, включая ягоды и Ягодный сад?")) {
-      score = 0; berries = 0; rebirths = 0; garden = false;
+    if (confirm("Удалить весь прогресс этого аккаунта, включая ягоды?")) {
+      score = 0; berries = 0; rebirths = 0;
       counts = ups.map(() => 0);
       save();
       buildShop();

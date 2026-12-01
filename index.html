@@ -142,7 +142,7 @@
 
   // ---------- Баланс (тут можно крутить цифры) ----------
   const BERRY_BONUS = 0.10;       // +10% к клику за каждую ягоду
-  const BERRY_BASE = 2000;        // цена 1-й ягоды; N-я ягода = BERRY_BASE × (1²+2²+…+N²)
+  const BERRY_BASE = 2000;        // N-я ягода стоит BERRY_BASE × N² (2к, 8к, 18к, 32к...)
   const OFFLINE_CAP_HOURS = 8;
   const OFFLINE_RATE = 0.5;
   const SAVE_EVERY_MS = 20000;
@@ -315,19 +315,27 @@
   const fmt = n => Math.floor(n).toLocaleString("ru-RU");
   const dec = n => (Math.round(n * 10) / 10).toLocaleString("ru-RU");
 
-  // Ягоды. Ягодный сад делит цену (1 + 0,5 × ур.), макс. в 4 раза.
-  // N-я ягода по балансу = база × (1² + 2² + … + N²): 2к, 10к, 28к, 60к, 110к...
+  // Ягоды. N-я ягода стоит база × N²: 2к, 8к, 18к, 32к, 50к...
+  // Если на балансе хватает сразу на несколько, платишь СУММУ их цен
+  // (например, 1-я + 2-я = 2к + 8к = 10к).
+  // Ягодный сад делит цену на (1 + 0,5 × ур.), максимум в 4 раза.
   const berryDiv = () => 1 + ups.reduce((s, u, i) => s + (u.berryDiv || 0) * counts[i], 0);
   const berryBase = () => BERRY_BASE / berryDiv();
-  const cumPrice = (n, base) => base * n * (n + 1) * (2 * n + 1) / 6;
-  const priceOfBerry = n => Math.round(cumPrice(n, berryBase()));
-  const berryTarget = () => {
-    const base = berryBase();
-    let n = 0;
-    while (n < 100000 && cumPrice(n + 1, base) <= score) n++;
-    return n;
-  };
-  const berryGain = () => Math.max(0, berryTarget() - berries);
+  const priceOfBerry = n => Math.round(berryBase() * n * n);
+
+  // Сколько ягод можно получить за текущий баланс и сколько это стоит
+  function berryBatch() {
+    let g = 0, left = score, n = berries + 1;
+    while (g < 100000) {
+      const p = priceOfBerry(n);
+      if (p > left) break;
+      left -= p;
+      g++;
+      n++;
+    }
+    return { gain: g, spent: score - left };
+  }
+  const berryGain = () => berryBatch().gain;
 
   function dur(sec) {
     const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
@@ -380,17 +388,18 @@
       (critChance() > 0 ? " | Шанс x2: " + Math.round(critChance() * 100) + "%" : "");
     [...shop.children].forEach((b, i) => { b.disabled = isMax(i) || score < cost(i); });
 
-    const g = berryGain();
-    const nextN = berries + g + 1;
+    const bb = berryBatch();
+    const g = bb.gain;
+    const nextPrice = priceOfBerry(berries + g + 1);
     const div = berryDiv();
     $("berryInfo").textContent = "Ягод: " + berries + " 🍓 (бонус к клику +" +
                                  Math.round(berries * BERRY_BONUS * 100) + "%)" +
                                  (div > 1 ? " · цена ягод ÷" + dec(div) : "");
     $("gainInfo").textContent = g >= 1
-      ? "Перерождение даст: +" + g + " 🍓"
+      ? "Перерождение даст: +" + g + " 🍓 (стоимость " + fmt(bb.spent) + " 🍀)"
       : "Нужно иметь на балансе " + fmt(priceOfBerry(berries + 1)) + " 🍀";
     $("nextInfo").textContent = "До следующей ягоды на балансе: " +
-                                fmt(Math.max(0, priceOfBerry(nextN) - score)) + " 🍀";
+                                fmt(Math.max(0, bb.spent + nextPrice - score)) + " 🍀";
     $("rebirth").disabled = g < 1;
   }
 
